@@ -1024,7 +1024,8 @@ impl Evdev {
         ty: EventType,
         mask: impl IntoIterator<Item = V>,
     ) -> io::Result<()> {
-        let mask = BitSet::from_iter(mask);
+        let mask = BitSet::try_from_iter(mask)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "value out of range"))?;
         let words = mask.words();
         unsafe {
             let mask = input_mask {

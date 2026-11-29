@@ -139,20 +139,23 @@ impl<V: BitValue> BitSet<V> {
     /// The total number of bits available is [`<V as BitValue>::MAX`][BitValue::MAX], rounded up to
     /// the nearest multiple of `sizeof(unsigned long)`.
     pub fn insert(&mut self, value: V) -> bool {
+        self.try_insert(value).unwrap_or_else(|| {
+            panic!(
+                "value out of range for `BitSet`: value's index is {}, capacity is {}",
+                value.into_index(),
+                size_of::<Word>() * self.words().len() * 8,
+            )
+        })
+    }
+
+    fn try_insert(&mut self, value: V) -> Option<bool> {
         let index = value.into_index();
         let wordpos = index / Word::BITS as usize;
         let bitpos = index % Word::BITS as usize;
-        match self.words.as_mut().get_mut(wordpos) {
-            Some(word) => {
-                let old = *word;
-                *word |= 1 << bitpos;
-                *word != old
-            }
-            None => panic!(
-                "value out of range for `BitSet`: value's index is {index}, capacity is {}",
-                size_of::<Word>() * self.words().len() * 8,
-            ),
-        }
+        let word = self.words.as_mut().get_mut(wordpos)?;
+        let old = *word;
+        *word |= 1 << bitpos;
+        Some(*word != old)
     }
 
     /// Removes `value` from the set.
@@ -177,6 +180,14 @@ impl<V: BitValue> BitSet<V> {
         Iter {
             imp: iter::IterImpl::new(self.words.as_ref().iter().copied()),
         }
+    }
+
+    pub(crate) fn try_from_iter<T: IntoIterator<Item = V>>(iter: T) -> Option<Self> {
+        let mut this = Self::new();
+        for value in iter {
+            this.try_insert(value)?;
+        }
+        Some(this)
     }
 
     /// Returns an iterator over all values that are contained in either `self` or `other`, but not
