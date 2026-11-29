@@ -94,7 +94,7 @@ impl AbsInfo {
         self.0.minimum
     }
 
-    /// Returns the minimum value of this axis.
+    /// Returns the maximum value of this axis.
     #[inline]
     pub const fn maximum(&self) -> i32 {
         self.0.maximum

@@ -526,7 +526,7 @@ impl Evdev {
     /// use with this method.
     ///
     /// Note that many devices don't send the correct values by default, and that userspace
-    /// applications can modify these values via [`Evdev::set_abs_info`] (including for unsupoprted
+    /// applications can modify these values via [`Evdev::set_abs_info`] (including for unsupported
     /// [`Abs`] values).
     #[doc(alias = "EVIOCGABS")]
     pub fn abs_info(&self, abs: Abs) -> io::Result<AbsInfo> {

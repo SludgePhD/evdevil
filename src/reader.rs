@@ -906,8 +906,9 @@ impl EventReader {
     /// `abs` must be less than [`Abs::MT_SLOT`], or this method will panic. To access
     /// multitouch slots, use [`EventReader::slot_state`] instead.
     ///
-    /// Call [`EventReader::update`], or drain incoming events using the iterator interface in order
-    /// to update the multitouch slot state.
+    /// # Panics
+    ///
+    /// Panics when `abs` is greater or equal to [`Abs::MT_SLOT`].
     #[inline]
     pub fn abs_state(&self, abs: Abs) -> i32 {
         self.imp.abs_state(abs)
@@ -934,8 +935,12 @@ impl EventReader {
     /// Returns [`None`] if `code` isn't advertised by the device (ie. the property does not exist)
     /// or if `slot` is out of range (ie. the device does not have the requested slot).
     ///
-    /// If `slot` isn't valid (yielded by [`EventReader::valid_slots`]), invalid stale data may be
-    /// returned.
+    /// If `slot` isn't currently valid (yielded by [`EventReader::valid_slots`]), invalid stale
+    /// data may be returned.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `code` is not a valid `Abs::MT_*` value.
     #[inline]
     pub fn slot_state(&self, slot: impl TryInto<Slot>, code: Abs) -> Option<i32> {
         self.imp.slot_state(slot, code)
