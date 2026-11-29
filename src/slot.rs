@@ -54,6 +54,12 @@ impl PartialEq<i32> for Slot {
         self.0 == *other
     }
 }
+impl PartialEq<Slot> for i32 {
+    #[inline]
+    fn eq(&self, other: &Slot) -> bool {
+        *self == other.0
+    }
+}
 
 impl PartialEq<u16> for Slot {
     #[inline]
@@ -61,10 +67,22 @@ impl PartialEq<u16> for Slot {
         *self == Slot::from(*other)
     }
 }
+impl PartialEq<Slot> for u16 {
+    #[inline]
+    fn eq(&self, other: &Slot) -> bool {
+        Slot::from(*self) == other.0
+    }
+}
 
 impl PartialEq<u8> for Slot {
     #[inline]
     fn eq(&self, other: &u8) -> bool {
         *self == Slot::from(*other)
+    }
+}
+impl PartialEq<Slot> for u8 {
+    #[inline]
+    fn eq(&self, other: &Slot) -> bool {
+        Slot::from(*self) == other.0
     }
 }
