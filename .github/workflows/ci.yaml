@@ -85,6 +85,7 @@ jobs:
         # Note that we can't really test on i686, because FreeBSD's evdev implementation is pretty
         # broken when a 32-bit userspace program talks to a 64-bit kernel.
         run: |
+          . "$HOME/.cargo/env"
           rustup --version
           rustc --version
           cargo test
