@@ -270,7 +270,7 @@ impl Builder {
             Ok(cstr) => self.with_phys_cstr(&cstr),
             Err(_) => Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "provided device name contains a zero byte",
+                "provided physical device path contains a zero byte",
             )),
         }
     }
