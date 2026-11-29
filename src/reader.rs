@@ -1161,7 +1161,6 @@ impl<'a> Iterator for Reports<'a> {
 /// collects [`Report`]s from the iterator, fetching new reports will result in new event buffers
 /// being allocated. If user code only lets a single [`Report`] exist at a time, [`Arc::make_mut`]
 /// allows the [`EventReader`] to avoid unnecessary allocations.
-#[derive(Debug)]
 pub struct Report {
     queue: Arc<VecDeque<InputEvent>>,
     range: RangeInclusive<usize>,
@@ -1183,6 +1182,20 @@ impl Report {
     #[inline]
     pub fn len(&self) -> usize {
         *self.range.end() - *self.range.start() + 1
+    }
+}
+
+impl fmt::Debug for Report {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Report")
+            .field(
+                "events",
+                &FmtQueueSlice {
+                    queue: &self.queue,
+                    range: self.range.clone(),
+                },
+            )
+            .finish()
     }
 }
 
@@ -1215,7 +1228,6 @@ impl IntoIterator for Report {
 /// An owning [`Iterator`] over the [`InputEvent`]s in a [`Report`].
 ///
 /// Returned by the [`IntoIterator`] implementation of [`Report`].
-#[derive(Debug)]
 pub struct ReportIntoIter {
     queue: Arc<VecDeque<InputEvent>>,
     range: RangeInclusive<usize>,
@@ -1238,10 +1250,20 @@ impl Iterator for ReportIntoIter {
 impl ExactSizeIterator for ReportIntoIter {}
 impl FusedIterator for ReportIntoIter {}
 
+impl fmt::Debug for ReportIntoIter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("ReportIntoIter")
+            .field(&FmtQueueSlice {
+                queue: &self.queue,
+                range: self.range.clone(),
+            })
+            .finish()
+    }
+}
+
 /// A borrowing [`Iterator`] over the [`InputEvent`]s in a [`Report`].
 ///
 /// Returned by [`Report::iter`] and the [`IntoIterator`] implementation for `&Report`.
-#[derive(Debug)]
 pub struct ReportIter<'a> {
     queue: &'a VecDeque<InputEvent>,
     range: RangeInclusive<usize>,
@@ -1263,3 +1285,30 @@ impl<'a> Iterator for ReportIter<'a> {
 }
 impl ExactSizeIterator for ReportIter<'_> {}
 impl FusedIterator for ReportIter<'_> {}
+
+impl fmt::Debug for ReportIter<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("ReportIter")
+            .field(&FmtQueueSlice {
+                queue: self.queue,
+                range: self.range.clone(),
+            })
+            .finish()
+    }
+}
+
+/// Formats a report as a list of events.
+struct FmtQueueSlice<'a> {
+    queue: &'a VecDeque<InputEvent>,
+    range: RangeInclusive<usize>,
+}
+
+impl<'a> fmt::Debug for FmtQueueSlice<'a> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut list = f.debug_list();
+        for i in self.range.clone() {
+            list.entry(&self.queue[i]);
+        }
+        list.finish()
+    }
+}
