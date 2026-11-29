@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.5.1
+
+### Improvements
+
+- `impl From<HotplugMonitor> for OwnedFd`.
+- Reject out-of-range value for `uinput::Builder::with_ff_effects_max` with a better error message.
+- `Slot` now has mirrored `PartialEq` impls so that comparisons like `123 == slot` work.
+- `Scancode` now implements `PartialEq`, `Eq` and `Hash`.
+- The `Debug` impl of `Report` and its iterators now outputs more useful information.
+
+### Bug Fixes
+
+- `uinput::Builder::with_phys` now rejects invalid inputs with an `InvalidInput` error instead of panicking.
+- `Evdev::set_*_mask` now fails with an `InvalidInput` error instead of panicking on out-of-range arguments.
+
 ## v0.5.0
 
 ### Breaking Changes
