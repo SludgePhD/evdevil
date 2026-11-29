@@ -29,6 +29,14 @@ pub fn pair(b: impl FnOnce(Builder) -> io::Result<Builder>) -> io::Result<(Uinpu
             Ok(evdev) => {
                 if let Ok(devname) = evdev.name() {
                     if devname == name {
+                        // Drain both devices in case the kernel injects some at the start.
+                        while evdev.is_readable()? {
+                            evdev.raw_events().next().unwrap()?;
+                        }
+                        while uinput.is_readable()? {
+                            uinput.events().next().unwrap()?;
+                        }
+
                         return Ok((uinput, evdev));
                     }
                 }
