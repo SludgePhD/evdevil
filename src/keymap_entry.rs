@@ -1,4 +1,8 @@
-use std::{fmt, mem};
+use std::{
+    fmt,
+    hash::{Hash, Hasher},
+    mem,
+};
 
 use crate::{event::Key, raw::input::input_keymap_entry};
 
@@ -124,10 +128,10 @@ impl Scancode {
     }
     fn iter_be_bytes(&self) -> impl Iterator<Item = u8> {
         #[cfg(target_endian = "little")]
-        return self.iter_ne_bytes().rev();
+        return self.iter_ne_bytes().rev().skip_while(|b| *b == 0);
 
         #[cfg(target_endian = "big")]
-        return self.iter_ne_bytes();
+        return self.iter_ne_bytes().skip_while(|b| *b == 0);
     }
 }
 
@@ -150,10 +154,41 @@ impl From<u32> for Scancode {
     }
 }
 
+impl PartialEq for Scancode {
+    fn eq(&self, other: &Self) -> bool {
+        let this = self.iter_be_bytes();
+        let other = other.iter_be_bytes();
+        this.eq(other)
+    }
+}
+impl Eq for Scancode {}
+
+impl PartialEq<u8> for Scancode {
+    fn eq(&self, other: &u8) -> bool {
+        *self == Self::from(*other)
+    }
+}
+impl PartialEq<u16> for Scancode {
+    fn eq(&self, other: &u16) -> bool {
+        *self == Self::from(*other)
+    }
+}
+impl PartialEq<u32> for Scancode {
+    fn eq(&self, other: &u32) -> bool {
+        *self == Self::from(*other)
+    }
+}
+
+impl Hash for Scancode {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.iter_be_bytes().for_each(|b| state.write_u8(b));
+    }
+}
+
 impl fmt::Debug for Scancode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut any_nonzero = false;
-        for (i, byte) in self.iter_be_bytes().skip_while(|b| *b == 0).enumerate() {
+        for (i, byte) in self.iter_be_bytes().enumerate() {
             if i == 0 {
                 write!(f, "{byte:x}")?;
             } else {
@@ -177,6 +212,8 @@ impl fmt::Display for Scancode {
 
 #[cfg(test)]
 mod tests {
+    use std::hash::DefaultHasher;
+
     use super::*;
 
     #[test]
@@ -198,5 +235,25 @@ mod tests {
 
         let code = Scancode::from(0x1000u16);
         assert_eq!(format!("{code}"), "1000");
+    }
+
+    #[test]
+    fn eq() {
+        fn hash(h: impl Hash) -> u64 {
+            let mut hasher = DefaultHasher::new();
+            h.hash(&mut hasher);
+            hasher.finish()
+        }
+        fn check_eq(a: Scancode, b: Scancode) {
+            assert_eq!(a, b);
+            assert_eq!(hash(a), hash(b));
+        }
+
+        check_eq(Scancode::from(0u8), Scancode::from(0u16));
+        check_eq(Scancode::from(1u8), Scancode::from(1u16));
+        check_eq(Scancode::from(1u32), Scancode::from(1u16));
+        check_eq(Scancode::from(0xffu8), Scancode::from(0xffu16));
+        check_eq(Scancode::from(0xffu8), Scancode::from(0xffu32));
+        check_eq(Scancode::from(0xffbbu16), Scancode::from(0xffbbu32));
     }
 }
