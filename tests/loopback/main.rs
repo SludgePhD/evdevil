@@ -302,8 +302,10 @@ fn setup_uinput_device() -> io::Result<UinputDevice> {
     dev.writer().set_key_repeat(KEY_REPEAT)?.finish()?;
     // The events are echoed right back at us, but not on FreeBSD.
     if !cfg!(target_os = "freebsd") {
-        dev.events().next().unwrap()?;
-        dev.events().next().unwrap()?;
+        dev.block_until_readable()?;
+        while dev.is_readable()? {
+            dev.events().next().unwrap()?;
+        }
     }
 
     Ok(dev)
