@@ -879,7 +879,8 @@ impl UinputDevice {
             self.ioctl("UI_BEGIN_FF_ERASE", UI_BEGIN_FF_ERASE, &mut erase.0)?;
         }
 
-        match handler(&erase) {
+        let res = handler(&erase);
+        match &res {
             Ok(()) => {}
             Err(e) => {
                 let os_err = e.raw_os_error();
@@ -898,7 +899,7 @@ impl UinputDevice {
             self.ioctl("UI_END_FF_ERASE", UI_END_FF_ERASE, &erase.0)?;
         }
 
-        Ok(())
+        res
     }
 
     /// Writes a batch of input events to the device.

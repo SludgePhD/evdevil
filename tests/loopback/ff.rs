@@ -39,10 +39,10 @@ impl<'a> FFTest<'a> {
         effect: Effect<'static>,
         res: io::Result<()>,
     ) -> io::Result<EffectId> {
-        let (send, recv) = mpsc::sync_channel(1);
+        let (sender, recv) = mpsc::sync_channel(1);
         self.t.with_evdev_thread(move |evdev| {
             let res = evdev.upload_ff_effect(effect);
-            send.send(res).unwrap();
+            sender.send(res).unwrap();
             Ok(())
         });
 
@@ -78,6 +78,59 @@ impl<'a> FFTest<'a> {
         }
     }
 
+    fn erase_effect(&mut self, id: EffectId) -> io::Result<()> {
+        self.erase_effect_impl(id, Ok(()))
+    }
+    fn erase_effect_error(&mut self, id: EffectId, err: io::Error) -> io::Result<()> {
+        self.erase_effect_impl(id, Err(err))
+    }
+    fn erase_effect_impl(&mut self, id: EffectId, res: io::Result<()>) -> io::Result<()> {
+        let (sender, recv) = mpsc::sync_channel(1);
+        self.t.with_evdev_thread(move |evdev| {
+            let res = evdev.erase_ff_effect(id);
+            sender.send(res).unwrap();
+            Ok(())
+        });
+
+        // uinput will always send a stop event first.
+        match self.t.uinput.events().next().unwrap()?.kind() {
+            EventKind::ForceFeedback(ev) => {
+                assert_eq!(ev.code(), ForceFeedbackCode::ControlEffect(id));
+                assert_eq!(ev.raw_value(), 0);
+            }
+            e => panic!("unexpected event: {e:?}"),
+        }
+
+        let ours = match self.t.uinput.events().next().unwrap()?.kind() {
+            EventKind::Uinput(ui) if ui.code() == UinputCode::FF_ERASE => {
+                self.t.uinput.ff_erase(&ui, |erase| {
+                    assert_eq!(erase.effect_id(), id);
+                    res
+                })
+            }
+            e => panic!("unexpected event: {e:?}"),
+        };
+        self.t.join_thread();
+
+        // Both the `uinput` and `evdev` operations should return the same `ErrorKind`.
+        let theirs = recv.recv().unwrap();
+        match (ours, theirs) {
+            (Ok(()), Ok(())) => {
+                self.playing.remove(&id);
+                self.uploaded.remove(&id);
+                log::debug!("erase complete: id = {id:?}");
+                Ok(())
+            }
+            (Err(e1), Err(e2)) => {
+                if e1.kind() != io::ErrorKind::Other && e2.kind() != io::ErrorKind::Other {
+                    assert_eq!(e1.kind(), e2.kind());
+                }
+                Err(e2)
+            }
+            (ours, theirs) => panic!("{ours:?} <-> {theirs:?}"),
+        }
+    }
+
     fn play_stop(&mut self, id: EffectId, play: bool) -> io::Result<()> {
         self.t.with_evdev_thread(move |evdev| {
             evdev.control_ff(id, true)?;
@@ -99,39 +152,6 @@ impl<'a> FFTest<'a> {
         } else {
             self.playing.remove(&id);
         }
-
-        Ok(())
-    }
-
-    fn erase_effect(&mut self, id: EffectId) -> io::Result<()> {
-        self.t.with_evdev_thread(move |evdev| {
-            evdev.erase_ff_effect(id)?;
-            Ok(())
-        });
-
-        // uinput will always send a stop event first.
-        match self.t.uinput.events().next().unwrap()?.kind() {
-            EventKind::ForceFeedback(ev) => {
-                assert_eq!(ev.code(), ForceFeedbackCode::ControlEffect(id));
-                assert_eq!(ev.raw_value(), 0);
-            }
-            e => panic!("unexpected event: {e:?}"),
-        }
-
-        match self.t.uinput.events().next().unwrap()?.kind() {
-            EventKind::Uinput(ui) if ui.code() == UinputCode::FF_ERASE => {
-                self.t.uinput.ff_erase(&ui, |erase| {
-                    assert_eq!(erase.effect_id(), id);
-                    Ok(())
-                })?;
-            }
-            e => panic!("unexpected event: {e:?}"),
-        }
-
-        self.t.join_thread();
-
-        self.playing.remove(&id);
-        self.uploaded.remove(&id);
 
         Ok(())
     }
@@ -233,6 +253,20 @@ fn upload_error() -> io::Result<()> {
             assert_eq!(code, libc::EIO);
         }
         e => panic!("unexpected result: {e:?}"),
+    }
+
+    Ok(())
+}
+
+#[test]
+fn erase_error() -> io::Result<()> {
+    let mut t = Tester::get();
+    let mut t = FFTest::new(&mut t);
+
+    let id = t.upload_effect(EFFECT)?;
+    match t.erase_effect_error(id, io::ErrorKind::Deadlock.into()) {
+        Err(e) if e.kind() == io::ErrorKind::Deadlock => {}
+        _ => panic!(),
     }
 
     Ok(())
