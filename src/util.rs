@@ -18,7 +18,7 @@ pub fn is_readable(fd: RawFd) -> io::Result<bool> {
         return Err(io::Error::last_os_error());
     }
 
-    Ok(poll.revents & libc::POLLIN != 0)
+    Ok(poll.revents != 0)
 }
 
 pub fn block_until_readable(fd: RawFd) -> io::Result<()> {
@@ -33,7 +33,9 @@ pub fn block_until_readable(fd: RawFd) -> io::Result<()> {
             return Err(io::Error::last_os_error());
         }
 
-        if poll.revents & libc::POLLIN != 0 {
+        // Return when *any* event is pending. This will also check for POLLHUP and POLLERR,
+        // which is important to avoid busy-looping in here.
+        if poll.revents != 0 {
             // Is now readable.
             return Ok(());
         }

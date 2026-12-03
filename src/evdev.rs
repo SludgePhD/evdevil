@@ -797,11 +797,15 @@ impl Evdev {
         EventReader::new(self)
     }
 
-    /// Returns whether this device has any pending raw events that can be read without blocking.
+    /// Returns whether it is currently possible to read events from the device without blocking.
     ///
     /// If this returns `true`, calling [`Evdev::raw_events()`] and then calling
     /// [`RawEvents::next()`] is guaranteed to not block (but only for a single event).
     /// Similarly, the next call to [`Evdev::read_events`] will not block.
+    ///
+    /// This does not mean that an event will be read successfully: the method will also return
+    /// `true` when the device has disappeared or errored, in which case the next read attempt will
+    /// fail with an error (but without blocking).
     ///
     /// **Note**: This does not work for [`Evdev`]s wrapped in an [`EventReader`], since
     /// [`EventReader`] might read and discard several events from the underlying device. For

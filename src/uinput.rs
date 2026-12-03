@@ -747,7 +747,7 @@ impl UinputDevice {
         read_raw(&self.file, buf)
     }
 
-    /// Returns whether this device has any pending events that can be read without blocking.
+    /// Returns whether it is currently possible to read events from the device without blocking.
     ///
     /// If this returns `true`, calling [`UinputDevice::events()`] and then calling
     /// [`Events::next()`] is guaranteed to not block (but only for a single event).
