@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.5.2
+
+This release contains an assortment of bug fixes for bug discovered using DeepSeek-V4.1-Flash.
+
+### Bug Fixes
+
+- Prevent invalid custom waveform data from causing Undefined Behavior in a `uinput` process.
+- Fix error propagation in `UinputDevice::ff_erase`.
+- Fix `ENODEV` propagation during device open.
+- Fix keycode ioctl definition on FreeBSD.
+- End `EnumerateHotplug` iteration properly when hotplug is unavailable.
+- Fix busy loop when getting EOF while reading from `devd` socket on FreeBSD.
+- Fix busy loop in `block_until_readable`.
+- Fix busy loop in Tokio support code.
+
 ## v0.5.1
 
 ### Improvements
