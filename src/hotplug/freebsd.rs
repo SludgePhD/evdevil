@@ -98,6 +98,10 @@ impl super::HotplugImpl for Impl {
             unsafe {
                 let fd = self.fd.as_raw_fd();
                 let len = cvt_r(|| recv(fd, buf.as_mut_ptr().cast(), buf.len() as _, 0))?;
+                if len == 0 {
+                    // devd hung up.
+                    return Err(io::ErrorKind::BrokenPipe.into());
+                }
                 let msg = &buf[..len as usize];
 
                 // The messages we're looking for are newline-terminated and look like this:
