@@ -56,7 +56,10 @@ use tokio_impl::*;
 mod tokio_impl {
     use std::{io, os::fd::RawFd, task::Poll};
 
-    use tokio::io::{Interest, unix::AsyncFd};
+    use tokio::io::{
+        Interest,
+        unix::{AsyncFd, AsyncFdReadyGuard},
+    };
 
     #[derive(Debug)]
     pub struct Impl(AsyncFd<RawFd>);
@@ -72,14 +75,16 @@ mod tokio_impl {
             &self,
             mut op: impl FnMut() -> Poll<io::Result<T>>,
         ) -> io::Result<T> {
-            let mut guard = None;
+            let mut guard: Option<AsyncFdReadyGuard<_>> = None;
             loop {
                 match op() {
-                    Poll::Pending => guard = Some(self.0.readable().await?),
-                    Poll::Ready(res) => {
+                    Poll::Pending => {
                         if let Some(mut guard) = guard {
                             guard.clear_ready();
                         }
+                        guard = Some(self.0.readable().await?);
+                    }
+                    Poll::Ready(res) => {
                         return res;
                     }
                 }
