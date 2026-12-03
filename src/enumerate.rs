@@ -150,8 +150,14 @@ impl Iterator for Enumerate {
 pub struct EnumerateHotplug {
     to_yield: vec::IntoIter<io::Result<(PathBuf, Evdev)>>,
 
-    monitor: Option<HotplugMonitor>,
+    monitor: Monitor,
     delay_ms: u32,
+}
+#[derive(Debug)]
+enum Monitor {
+    Present(HotplugMonitor),
+    Recreate,    // recreate on next call to `next`
+    Unavailable, // don't recreate, hotplug (likely) unavailable on this system/platform
 }
 
 const INITIAL_DELAY: u32 = 250;
@@ -162,10 +168,10 @@ impl EnumerateHotplug {
         // The hotplug monitor has to be opened first, to ensure that devices plugged in during
         // enumeration are not lost.
         let monitor = match HotplugMonitor::new() {
-            Ok(m) => Some(m),
+            Ok(m) => Monitor::Present(m),
             Err(e) => {
                 warn!("couldn't open hotplug monitor: {e}; device hotplug will not work");
-                None
+                Monitor::Unavailable
             }
         };
 
@@ -193,7 +199,7 @@ impl EnumerateHotplug {
             thread::sleep(Duration::from_millis(500));
         }
 
-        if let Some(mon) = &monitor {
+        if let Monitor::Present(mon) = &monitor {
             mon.set_nonblocking(true)?;
 
             for res in mon {
@@ -256,8 +262,8 @@ impl Iterator for EnumerateHotplug {
         }
 
         let mon = match &mut self.monitor {
-            Some(mon) => mon,
-            None => loop {
+            Monitor::Present(mon) => mon,
+            Monitor::Recreate => loop {
                 // The connection to the hotplug monitor was broken. Back off and try to reconnect.
                 thread::sleep(Duration::from_millis(self.delay_ms.into()));
                 self.delay_ms = cmp::min(self.delay_ms * 2, MAX_DELAY);
@@ -266,11 +272,16 @@ impl Iterator for EnumerateHotplug {
                         #[cfg(test)]
                         mon.set_nonblocking(true).unwrap();
 
-                        break self.monitor.insert(mon);
+                        self.monitor = Monitor::Present(mon);
+                        let Monitor::Present(mon) = &mut self.monitor else {
+                            unreachable!()
+                        };
+                        break mon;
                     }
                     Err(e) => warn!("hotplug monitor reconnect failed: {e}"),
                 }
             },
+            Monitor::Unavailable => return None,
         };
 
         match mon.iter().next()? {
@@ -281,7 +292,7 @@ impl Iterator for EnumerateHotplug {
             Err(e) => {
                 // If there's an error trying to receive a hotplug event, treat the socket
                 // as broken and reconnect next time the iterator is advanced.
-                self.monitor = None;
+                self.monitor = Monitor::Recreate;
                 Some(Err(e))
             }
         }
@@ -290,6 +301,8 @@ impl Iterator for EnumerateHotplug {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use crate::{event::Key, uinput::UinputDevice};
 
     use super::*;
@@ -298,12 +311,12 @@ mod tests {
     fn hotplug_reconnect() {
         let mut e = EnumerateHotplug {
             to_yield: Vec::new().into_iter(),
-            monitor: None,
+            monitor: Monitor::Recreate,
             delay_ms: 25,
         };
 
         e.next(); // may be `None` or `Some` if an event arrived
-        assert!(e.monitor.is_some());
+        assert_matches!(e.monitor, Monitor::Present(_));
     }
 
     #[test]
