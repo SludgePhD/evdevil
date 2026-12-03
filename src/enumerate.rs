@@ -301,8 +301,6 @@ impl Iterator for EnumerateHotplug {
 
 #[cfg(test)]
 mod tests {
-    use std::assert_matches;
-
     use crate::{event::Key, uinput::UinputDevice};
 
     use super::*;
@@ -316,7 +314,10 @@ mod tests {
         };
 
         e.next(); // may be `None` or `Some` if an event arrived
-        assert_matches!(e.monitor, Monitor::Present(_));
+        match e.monitor {
+            Monitor::Present(_) => {}
+            m => panic!("should be `Present`, is {m:?}"),
+        }
     }
 
     #[test]
