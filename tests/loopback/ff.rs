@@ -268,6 +268,7 @@ fn erase_error() -> io::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::Deadlock => {}
         _ => panic!(),
     }
+    t.erase_effect(id)?;
 
     Ok(())
 }
