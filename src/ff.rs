@@ -902,7 +902,7 @@ impl<'a> Periodic<'a> {
     /// Also see [`Periodic::custom`] for how to create such an effect.
     #[inline]
     pub fn custom_data(&self) -> Option<&'a [i16]> {
-        if self.raw.custom_data.is_null() {
+        if self.raw.custom_data.is_null() || self.waveform() != Waveform::CUSTOM {
             None
         } else {
             unsafe {
