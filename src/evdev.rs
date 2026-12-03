@@ -186,6 +186,12 @@ impl Evdev {
 
         let file = match Self::try_open(path) {
             Ok(file) => file,
+            Err(e) if e.raw_os_error() == Some(libc::ENODEV) => {
+                // Return ENODEV unmodified; Rust doesn't currently have an `ErrorKind` that
+                // matches it, so if we used the path below we'd return an error with
+                // `ErrorKind::Uncategorized` and no `raw_os_error()` code, which is useless.
+                return Err(e);
+            }
             Err(e) => {
                 return Err(io::Error::new(
                     e.kind(),
