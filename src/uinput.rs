@@ -151,7 +151,7 @@ use crate::{
         Abs, AbsEvent, EventType, InputEvent, Key, Led, Misc, Rel, Repeat, RepeatEvent, Sound,
         Switch, Syn, SynEvent, UinputCode, UinputEvent,
     },
-    ff::{self, Effect, EffectId, FF_MAX_EFFECTS},
+    ff::{self, Effect, EffectId, EffectType, FF_MAX_EFFECTS},
     raw::{
         input::ff_effect,
         uinput::{
@@ -813,6 +813,18 @@ impl UinputDevice {
         let _d = on_drop(|| trace!("`ff_upload` took {:?}", now.elapsed()));
         unsafe {
             self.ioctl("UI_BEGIN_FF_UPLOAD", UI_BEGIN_FF_UPLOAD, &mut upload.0)?;
+        }
+
+        // The upload request comes from userspace and is only very lightly validated by the kernel.
+        // The `custom_data` and `custom_len` fields can be set to arbitrary values, so clear them
+        // here to make sure they won't be dereferenced.
+        if upload.0.effect.type_ == EffectType::PERIODIC.0 {
+            upload.0.effect.u.periodic.custom_data = ptr::null_mut();
+            upload.0.effect.u.periodic.custom_len = 0;
+        }
+        if upload.0.old.type_ == EffectType::PERIODIC.0 {
+            upload.0.old.u.periodic.custom_data = ptr::null_mut();
+            upload.0.old.u.periodic.custom_len = 0;
         }
 
         let res = handler(&upload);
