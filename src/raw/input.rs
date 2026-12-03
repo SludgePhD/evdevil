@@ -3,7 +3,7 @@
 use std::ffi::{c_char, c_int, c_uint, c_void};
 
 use libc::timeval;
-use uoctl::{_IOC, _IOC_READ, _IOR, _IOW, _IOWINT, IOC_INOUT, Ioctl};
+use uoctl::{_IOC, _IOC_READ, _IOR, _IOW, _IOWINT, _IOWR, IOC_INOUT, Ioctl};
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -87,10 +87,15 @@ pub const EVIOCSREP: Ioctl<*const [c_uint; 2]> = _IOW(b'E', 0x03);
 /// Get keycode.
 #[expect(dead_code)] // replaced by _V2 in 2010
 pub const EVIOCGKEYCODE: Ioctl<*mut [c_uint; 2]> = _IOR(b'E', 0x04);
-pub const EVIOCGKEYCODE_V2: Ioctl<*mut input_keymap_entry> = _IOR(b'E', 0x04);
 /// Set keycode.
 #[expect(dead_code)] // replaced by _V2 in 2010
 pub const EVIOCSKEYCODE: Ioctl<*const [c_uint; 2]> = _IOW(b'E', 0x04);
+
+pub const EVIOCGKEYCODE_V2: Ioctl<*mut input_keymap_entry> = if cfg!(target_os = "freebsd") {
+    _IOWR(b'E', 0x04)
+} else {
+    _IOR(b'E', 0x04)
+};
 pub const EVIOCSKEYCODE_V2: Ioctl<*const input_keymap_entry> = _IOW(b'E', 0x04);
 
 /// Get device name.
