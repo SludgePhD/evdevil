@@ -31,7 +31,7 @@ ffi_enum! {
         /// Set to indicate that the `ABS_X`, `ABS_Y` and `ABS_Z` axes report acceleration instead
         /// of position data.
         ///
-        /// Some accelerometer devices will also send gyroscope data using `ABS_RX`, `ABX_RY`, and
+        /// Some accelerometer devices will also send gyroscope data using `ABS_RX`, `ABS_RY`, and
         /// `ABS_RZ`.
         ACCELEROMETER = 0x06,
         PRESSUREPAD   = 0x07,
