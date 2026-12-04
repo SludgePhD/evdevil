@@ -2,7 +2,7 @@
 
 ## v0.5.2
 
-This release contains an assortment of bug fixes for bug discovered using DeepSeek-V4.1-Flash.
+This release contains an assortment of bug fixes for bugs discovered using DeepSeek-V4.1-Flash.
 
 ### Bug Fixes
 
