@@ -129,14 +129,15 @@ pub use r#async::AsyncEvents;
 
 use std::{
     error::Error,
-    ffi::{CStr, CString, OsString, c_char, c_int},
+    ffi::{CStr, CString, OsStr, OsString, c_int},
     fmt,
-    fs::File,
+    fs::{self, File},
     io, mem,
     os::{
         fd::{AsFd, AsRawFd, BorrowedFd, IntoRawFd, OwnedFd},
         unix::{ffi::OsStringExt, prelude::RawFd},
     },
+    path::PathBuf,
     ptr, slice,
     time::Instant,
 };
@@ -637,48 +638,75 @@ impl UinputDevice {
         }
     }
 
-    unsafe fn fetch_string(
-        &self,
-        ioctl_name: &'static str,
-        ioctl: fn(usize) -> Ioctl<*mut c_char>,
-    ) -> io::Result<OsString> {
-        // "fetch string" ioctls will return the number of bytes they've copied into our buffer.
-        // This will be at most the length of the buffer. If that happens, some bytes might be lost,
-        // so we retry the call after doubling the buffer size.
+    /// Retrieves the "system name" of the created device.
+    ///
+    /// The behavior of this method is fully platform-dependent.
+    /// It is a direct wrapper around `UI_GET_SYSNAME`.
+    /// Use [`UinputDevice::evdev_path`] for a more convenient way to locate the event device.
+    ///
+    /// ## Linux
+    ///
+    /// Returns the uinput device's *directory* name in the sysfs hierarchy.
+    ///
+    /// The full path to the sysfs directory is `/sys/devices/virtual/input/` followed by the name
+    /// returned by this method.
+    /// To the best of my knowledge, the only way to locate the actual `evdev` node with this
+    /// information is to `readdir()` and look for directories named **`eventN`**.
+    /// This directory will then have the same name as the `/dev/input/eventN` device.
+    ///
+    /// ## FreeBSD
+    ///
+    /// Returns `eventN`.
+    /// The full path to the `evdev` node is `/dev/input/`, followed by the return value.
+    #[doc(alias = "UI_GET_SYSNAME")]
+    pub fn sysname(&self) -> io::Result<OsString> {
+        const BUFSZ: usize = 64;
 
-        const INITIAL_LEN: usize = 64;
-        let mut buf = vec![0_u8; INITIAL_LEN];
-        let len = loop {
-            let len = unsafe {
-                self.ioctl(
-                    ioctl_name,
-                    ioctl(buf.len()),
-                    buf.as_mut_ptr() as *mut c_char,
-                )?
-            };
-            if len as usize == buf.len() {
-                // Not enough space; double the buffer size and retry.
-                buf.resize(buf.len() * 2, 0);
-            } else {
-                break len;
-            }
-        };
+        let mut buf = vec![0_u8; BUFSZ];
+        unsafe {
+            self.ioctl(
+                "UI_GET_SYSNAME",
+                UI_GET_SYSNAME(BUFSZ as _),
+                buf.as_mut_ptr().cast(),
+            )?;
+        }
 
-        // `len` includes the trailing 0 byte
-        buf.truncate(len.saturating_sub(1) as usize);
-
+        match buf.iter().position(|b| *b == 0) {
+            Some(i) => buf.truncate(i),
+            None => buf.push(0),
+        }
         Ok(OsString::from_vec(buf))
     }
 
-    /// Retrieves the uinput device's directory name in the sysfs hierarchy.
+    /// Returns the full path to the corresponding `/dev/input/eventN` node.
     ///
-    /// The full path to the directory is `/sys/devices/virtual/input/` followed by the name
-    /// returned by this method.
-    ///
-    /// This functionality is generally non-portable and only works on Linux.
-    #[doc(alias = "UI_GET_SYSNAME")]
-    pub fn sysname(&self) -> io::Result<OsString> {
-        unsafe { self.fetch_string("UI_GET_SYSNAME", UI_GET_SYSNAME) }
+    /// The resulting path can be passed to [`Evdev::open`][crate::Evdev::open] to open it.
+    pub fn evdev_path(&self) -> io::Result<PathBuf> {
+        let sysname = self.sysname()?;
+
+        if cfg!(target_os = "linux") {
+            let sysfsdir =
+                PathBuf::from_iter([OsStr::new("/sys/devices/virtual/input/"), &sysname]);
+            for res in fs::read_dir(&sysfsdir)? {
+                let ent = res?;
+                if !ent.file_type()?.is_dir() {
+                    continue;
+                }
+
+                let name = ent.file_name();
+                if let Some(n) = name.as_encoded_bytes().strip_prefix(b"event")
+                    && n.iter().all(|b| b.is_ascii_digit())
+                {
+                    return Ok(PathBuf::from_iter([OsStr::new("/dev/input/"), &name]));
+                }
+            }
+
+            // No directory named `eventN`.
+            Err(io::ErrorKind::NotFound.into())
+        } else {
+            // FreeBSD
+            Ok(PathBuf::from_iter([OsStr::new("/dev/input/"), &sysname]))
+        }
     }
 
     /// Returns an iterator over events *received* by this [`UinputDevice`].

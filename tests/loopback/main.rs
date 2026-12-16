@@ -17,11 +17,10 @@ mod repeat;
 mod revoke;
 
 use std::{
-    fmt, fs,
+    fmt,
     hash::{BuildHasher, Hasher, RandomState},
     io,
     ops::{Deref, DerefMut},
-    os::unix::ffi::OsStrExt,
     panic::resume_unwind,
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -355,24 +354,13 @@ fn test_uniq() -> io::Result<()> {
 #[test]
 fn test_sysname() -> io::Result<()> {
     let t = Tester::get();
-    let mut path = PathBuf::from("/sys/devices/virtual/input/");
+
     let sysname = t.uinput.sysname()?;
-    path.push(sysname);
+    assert!(!sysname.is_empty());
+    println!("sysname: {}", sysname.display());
 
-    println!("uinput sys path: {}", path.display());
-    println!("evdev path: {}", t.evdev_path.display());
-
-    if cfg!(target_os = "linux") {
-        for res in fs::read_dir(&path)? {
-            let entry = res?;
-            if entry.file_name().as_bytes().starts_with(b"event") {
-                let mut devpath = PathBuf::from("/dev/input/");
-                devpath.push(entry.file_name());
-
-                assert_eq!(devpath, t.evdev_path);
-            }
-        }
-    }
+    let ev = t.uinput.evdev_path()?;
+    assert_eq!(ev, t.evdev_path);
 
     Ok(())
 }
