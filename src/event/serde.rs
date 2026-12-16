@@ -39,43 +39,30 @@ impl<'de, T: FromStr, F: Fn(u16) -> T> de::Visitor<'de> for NamedOrRawVisitor<T,
         })
     }
 
-    fn visit_u16<E>(self, v: u16) -> Result<Self::Value, E>
-    where
-        E: de::Error,
-    {
-        Ok((self.from_raw)(v))
-    }
-
-    fn visit_u32<E>(self, v: u32) -> Result<Self::Value, E>
-    where
-        E: de::Error,
-    {
-        let v: u16 = match v.try_into() {
-            Ok(v) => v,
-            Err(_) => {
-                return Err(E::invalid_value(
-                    de::Unexpected::Unsigned(v.into()),
-                    &"unsigned 16-bit value",
-                ));
-            }
-        };
-        self.visit_u16(v)
-    }
-
     fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E>
     where
         E: de::Error,
     {
-        let v: u16 = match v.try_into() {
-            Ok(v) => v,
-            Err(_) => {
-                return Err(E::invalid_value(
-                    de::Unexpected::Unsigned(v.into()),
-                    &"unsigned 16-bit value",
-                ));
-            }
-        };
-        self.visit_u16(v)
+        match v.try_into() {
+            Ok(v) => Ok((self.from_raw)(v)),
+            Err(_) => Err(E::invalid_value(
+                de::Unexpected::Unsigned(v.into()),
+                &"unsigned 16-bit value",
+            )),
+        }
+    }
+
+    fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        match v.try_into() {
+            Ok(v) => Ok((self.from_raw)(v)),
+            Err(_) => Err(E::invalid_value(
+                de::Unexpected::Signed(v.into()),
+                &"unsigned 16-bit value",
+            )),
+        }
     }
 }
 
