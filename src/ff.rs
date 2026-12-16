@@ -845,8 +845,14 @@ impl<'a> Periodic<'a> {
     }
 
     #[inline]
-    pub fn with_envelope(mut self, env: Envelope) -> Self {
-        self.raw.envelope = env.0;
+    pub fn with_period(mut self, period: u16) -> Self {
+        self.raw.period = period;
+        self
+    }
+
+    #[inline]
+    pub fn with_magnitude(mut self, magnitude: i16) -> Self {
+        self.raw.magnitude = magnitude;
         self
     }
 
@@ -859,6 +865,12 @@ impl<'a> Periodic<'a> {
     #[inline]
     pub fn with_phase(mut self, phase: u16) -> Self {
         self.raw.phase = phase;
+        self
+    }
+
+    #[inline]
+    pub fn with_envelope(mut self, env: Envelope) -> Self {
+        self.raw.envelope = env.0;
         self
     }
 
