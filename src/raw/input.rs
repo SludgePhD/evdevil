@@ -86,7 +86,11 @@ pub const EVIOCSREP: Ioctl<*const [c_uint; 2]> = _IOW(b'E', 0x03);
 
 /// Get keycode.
 #[expect(dead_code)] // replaced by _V2 in 2010
-pub const EVIOCGKEYCODE: Ioctl<*mut [c_uint; 2]> = _IOR(b'E', 0x04);
+pub const EVIOCGKEYCODE: Ioctl<*mut [c_uint; 2]> = if cfg!(target_os = "freebsd") {
+    _IOWR(b'E', 0x04)
+} else {
+    _IOR(b'E', 0x04)
+};
 /// Set keycode.
 #[expect(dead_code)] // replaced by _V2 in 2010
 pub const EVIOCSKEYCODE: Ioctl<*const [c_uint; 2]> = _IOW(b'E', 0x04);
