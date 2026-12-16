@@ -30,7 +30,11 @@ pub fn block_until_readable(fd: RawFd) -> io::Result<()> {
         };
         let ret = unsafe { libc::poll(&mut poll, 1, -1) };
         if ret == -1 {
-            return Err(io::Error::last_os_error());
+            let err = io::Error::last_os_error();
+            if err.kind() == io::ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(err);
         }
 
         // Return when *any* event is pending. This will also check for POLLHUP and POLLERR,
