@@ -149,20 +149,23 @@ impl InputEvent {
     /// resolution, while [`SystemTime`] can represent nanoseconds on Unix.
     /// The value will be truncated or rounded to fit in the `timeval`.
     pub fn with_time(mut self, time: SystemTime) -> Self {
-        let dur = if time >= SystemTime::UNIX_EPOCH {
-            time.duration_since(SystemTime::UNIX_EPOCH).unwrap()
+        let (sec, usec) = if time >= SystemTime::UNIX_EPOCH {
+            let dur = time.duration_since(SystemTime::UNIX_EPOCH).unwrap();
+            (i128::from(dur.as_secs()), dur.subsec_micros())
         } else {
-            SystemTime::UNIX_EPOCH.duration_since(time).unwrap()
+            let dur = SystemTime::UNIX_EPOCH.duration_since(time).unwrap();
+            let secs = i128::from(dur.as_secs());
+            let usec = dur.subsec_micros();
+            if usec == 0 {
+                (-secs, 0)
+            } else {
+                // A `timeval` represents `tv_sec + tv_usec / 1_000_000`, with a
+                // non-negative `tv_usec`, so pre-epoch fractional times round
+                // `tv_sec` down and store the positive fraction in `tv_usec`.
+                (-secs - 1, 1_000_000 - usec)
+            }
         };
-        let sign = if time >= SystemTime::UNIX_EPOCH {
-            1
-        } else {
-            -1
-        };
-        let sec = dur.as_secs();
-        let usec = dur.subsec_micros();
         self.0.time.tv_sec = sec.try_into().unwrap();
-        self.0.time.tv_sec *= sign;
         self.0.time.tv_usec = usec.try_into().unwrap();
         self
     }
@@ -188,16 +191,17 @@ impl InputEvent {
     fn try_time(&self) -> Option<SystemTime> {
         let sec = self.0.time.tv_sec;
         let usec = self.0.time.tv_usec.clamp(0, 999_999);
-
-        let dur = Duration::new(
-            sec.unsigned_abs() as u64,
-            (usec * 1000) as u32, // 999_999_000 fits in u32
-        );
+        let subsec = Duration::new(0, (usec * 1000) as u32);
 
         if sec >= 0 {
+            let dur = Duration::new(sec.unsigned_abs() as u64, (usec * 1000) as u32);
             SystemTime::UNIX_EPOCH.checked_add(dur)
         } else {
-            SystemTime::UNIX_EPOCH.checked_sub(dur)
+            // `tv_sec` is negative, but `tv_usec` is still added to it, e.g.
+            // `tv_sec = -1, tv_usec = 500_000` is `UNIX_EPOCH - 500ms`.
+            let base =
+                SystemTime::UNIX_EPOCH.checked_sub(Duration::new(sec.unsigned_abs() as u64, 0))?;
+            base.checked_add(subsec)
         }
     }
 
@@ -856,6 +860,25 @@ mod tests {
             EV.with_time(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000))
                 .time()
         );
+
+        // Pre-epoch times use the standard `timeval` representation: `tv_sec` is rounded down
+        // and `tv_usec` remains non-negative.
+        let half_before = SystemTime::UNIX_EPOCH - Duration::from_millis(500);
+        let written = EV.with_time(half_before);
+        assert_eq!(written.0.time.tv_sec, -1);
+        assert_eq!(written.0.time.tv_usec, 500_000);
+        assert_eq!(written.time(), half_before);
+
+        let one_and_half_before = SystemTime::UNIX_EPOCH - Duration::from_millis(1_500);
+        let written = EV.with_time(one_and_half_before);
+        assert_eq!(written.0.time.tv_sec, -2);
+        assert_eq!(written.0.time.tv_usec, 500_000);
+        assert_eq!(written.time(), one_and_half_before);
+
+        let mut negative_fraction = EV;
+        negative_fraction.0.time.tv_sec = -1;
+        negative_fraction.0.time.tv_usec = 500_000;
+        assert_eq!(negative_fraction.time(), half_before);
     }
 
     #[test]
