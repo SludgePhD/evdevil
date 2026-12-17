@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.5.3
+
+### Improvements
+
+- Add `UinputDevice::evdev_path`, which yields the path to the `/dev/input/eventN` device linked to
+  the created uinput device.
+- Add `Periodic::{with_period, with_magnitude}`.
+
+### Bug Fixes
+
+- Retry blocking `poll()`s on `EINTR`.
+- Filter out non-input devices in hotplug events on FreeBSD.
+- Fix implementation of `UinputDevice::sysname` on FreeBSD.
+- Correctly handle serde data formats that represent all integers as signed integers.
+- `EventReader`: Ensure that buffered event reports are yielded correctly after `SYN_DROPPED`.
+- Misc. minor fixes that shouldn't affect real-world code.
+
+### Other
+
+The MSRV has been raised to 1.87.0.
+
 ## v0.5.2
 
 This release contains an assortment of bug fixes for bugs discovered using DeepSeek-V4.1-Flash.
