@@ -694,10 +694,10 @@ impl UinputDevice {
                 }
 
                 let name = ent.file_name();
-                if let Some(n) = name.as_encoded_bytes().strip_prefix(b"event")
-                    && n.iter().all(|b| b.is_ascii_digit())
-                {
-                    return Ok(PathBuf::from_iter([OsStr::new("/dev/input/"), &name]));
+                if let Some(n) = name.as_encoded_bytes().strip_prefix(b"event") {
+                    if n.iter().all(|b| b.is_ascii_digit()) {
+                        return Ok(PathBuf::from_iter([OsStr::new("/dev/input/"), &name]));
+                    }
                 }
             }
 
