@@ -42,6 +42,8 @@ fn cvt_r(mut f: impl FnMut() -> ssize_t) -> io::Result<ssize_t> {
     }
 }
 
+// https://arcanenibble.com/hardware-hotplug-events-on-linux-the-gory-details.html#format
+
 const UDEV_PROLOG: &[u8; 8] = b"libudev\0";
 const UDEV_MONITOR_MAGIC: u32 = 0xfeedcafe_u32.to_be();
 
@@ -54,11 +56,13 @@ struct udev_monitor_netlink_header {
     header_size: c_uint,
     properties_off: c_uint,
     properties_len: c_uint,
-    filter_subsystem_hash: c_uint,
-    filter_devtype_hash: c_uint,
-    filter_tag_bloom_hi: c_uint,
-    filter_tag_bloom_lo: c_uint,
+    //filter_subsystem_hash: c_uint,
+    //filter_devtype_hash: c_uint,
+    //filter_tag_bloom_hi: c_uint,
+    //filter_tag_bloom_lo: c_uint,
 }
+
+const HEADER_SIZE: usize = size_of::<udev_monitor_netlink_header>();
 
 #[derive(Clone, Copy)]
 enum MonitorNetlinkGroup {
@@ -143,10 +147,11 @@ impl super::HotplugImpl for Impl {
 
             let fd = self.netlink_socket.as_raw_fd();
             let buflen = unsafe { cvt_r(|| recvmsg(fd, &mut msg, 0))? };
-            if buflen < 32 || buflen >= buf.len() as isize {
+            if buflen < HEADER_SIZE as isize || buflen > buf.len() as isize {
                 debug!("ignoring message: recvmsg returned invalid message of {buflen} bytes");
                 continue;
             }
+            let buf = &buf[..buflen as usize];
 
             trace!(
                 "got {buflen} byte message from pid {} (groups={})",
@@ -191,12 +196,12 @@ impl super::HotplugImpl for Impl {
                 continue;
             }
 
-            // At least the first 32 bytes of `buf` are valid.
             if !buf.starts_with(UDEV_PROLOG) {
                 debug!("ignoring message: doesn't start with magic 'libudev' string");
                 continue;
             }
 
+            // Safety: we've checked earlier that `buf` contains at least `HEADER_SIZE` bytes
             let header: &udev_monitor_netlink_header = unsafe { &*buf.as_ptr().cast() };
             trace!("udev message header: {header:?}");
             if header.magic != UDEV_MONITOR_MAGIC {
@@ -207,14 +212,18 @@ impl super::HotplugImpl for Impl {
                 continue;
             }
 
-            if header.properties_off > buflen as c_uint - 32 {
-                debug!("invalid `properties_off`: {header:?}");
+            let Some(properties_end) = header.properties_off.checked_add(header.properties_len)
+            else {
+                debug!("invalid `properties_off`/`properties_len`: {header:?}");
                 continue;
-            }
+            };
 
             // The event properties are a sequence of 0-terminated KEY=value pairs.
-            let properties =
-                &buf[header.properties_off as usize..][..header.properties_len as usize];
+            let Some(properties) = buf.get(header.properties_off as usize..properties_end as usize)
+            else {
+                debug!("invalid `properties_off`/`properties_len`: {header:?}");
+                continue;
+            };
             let mut subsystem_input = false;
             let mut action_add = false;
             let mut devname = None;
