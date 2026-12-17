@@ -139,7 +139,7 @@ impl super::HotplugImpl for Impl {
 
                 if system_devfs && subsys_cdev && type_create {
                     if let Some(cdev) = cdev
-                        && cdev.starts_with("input/event")
+                        && cdev.starts_with(b"input/event")
                     {
                         let mut path = PathBuf::from("/dev/");
                         path.push(OsStr::from_bytes(cdev));
