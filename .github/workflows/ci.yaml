@@ -13,7 +13,7 @@ env:
 
   CROSS_VERSION: v0.2.5
 
-  MSRV: 1.85.0  # (keep this in sync with `Cargo.toml`'s `rust-version`)
+  MSRV: 1.87.0  # (keep this in sync with `Cargo.toml`'s `rust-version`)
 
 
 jobs:
