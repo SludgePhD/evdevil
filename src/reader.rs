@@ -632,37 +632,46 @@ impl Impl {
         let incoming = Arc::make_mut(&mut self.incoming);
 
         loop {
-            // `VecDeque` has no `set_len` or `as_mut_ptr`, so we have to add dummy elements to read
-            // into, and then remove the ones that weren't overwritten.
-            let len_before = incoming.len();
-            incoming.reserve(BATCH_READ_SIZE);
-            incoming.extend(iter::repeat_n(PLACEHOLDER, BATCH_READ_SIZE));
+            // A complete report may already be buffered, even though `refill` was called to read
+            // more events. This happens when we discard a report after `SYN_DROPPED` while the same
+            // read batch also contained subsequent reports. Check the existing events first so we
+            // don't perform another read (which could block) before returning them.
+            let end = match incoming.iter().position(report_or_dropped) {
+                Some(end) => end,
+                None => {
+                    // `VecDeque` has no `set_len` or `as_mut_ptr`, so we have to add dummy elements
+                    // to read into, and then remove the ones that weren't overwritten.
+                    let len_before = incoming.len();
+                    incoming.reserve(BATCH_READ_SIZE);
+                    incoming.extend(iter::repeat_n(PLACEHOLDER, BATCH_READ_SIZE));
 
-            // If the queue wraps around, we might have two discontinuous destination buffers
-            // available. We only write to the first and let the outer loop handle the rest.
-            let (first, second) = incoming.as_mut_slices();
-            let dest = if first.len() <= len_before {
-                &mut second[len_before - first.len()..]
-            } else {
-                &mut first[len_before..]
-            };
-            let res = i.read(dest);
+                    // If the queue wraps around, we might have two discontinuous destination buffers
+                    // available. We only write to the first and let the outer loop handle the rest.
+                    let (first, second) = incoming.as_mut_slices();
+                    let dest = if first.len() <= len_before {
+                        &mut second[len_before - first.len()..]
+                    } else {
+                        &mut first[len_before..]
+                    };
+                    let res = i.read(dest);
 
-            // Truncate the queue so it only contains events we actually read.
-            let count = *res.as_ref().ok().unwrap_or(&0);
-            incoming.truncate(len_before + count);
+                    // Truncate the queue so it only contains events we actually read.
+                    let count = *res.as_ref().ok().unwrap_or(&0);
+                    incoming.truncate(len_before + count);
 
-            debug_assert!(
-                !incoming.contains(&PLACEHOLDER),
-                "should not contain placeholders: {:?}",
-                incoming
-            );
+                    debug_assert!(
+                        !incoming.contains(&PLACEHOLDER),
+                        "should not contain placeholders: {:?}",
+                        incoming
+                    );
 
-            res?;
+                    res?;
 
-            let end = match incoming.range(len_before..).position(report_or_dropped) {
-                Some(i) => len_before + i,
-                None => continue, // no SYN_x event, try to read more
+                    match incoming.range(len_before..).position(report_or_dropped) {
+                        Some(i) => len_before + i,
+                        None => continue, // no SYN_x event, try to read more
+                    }
+                }
             };
             let ev = incoming[end];
             let syn = match ev.kind() {

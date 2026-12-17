@@ -213,3 +213,52 @@ fn mt_resync_slot_data() {
         ],
     );
 }
+
+#[test]
+fn discard_does_not_skip_queued_report() {
+    struct DropTestIntf {
+        batches: VecDeque<Vec<InputEvent>>,
+    }
+
+    impl Interface for DropTestIntf {
+        fn read(&mut self, dest: &mut [InputEvent]) -> io::Result<usize> {
+            let Some(batch) = self.batches.pop_front() else {
+                return Err(io::ErrorKind::WouldBlock.into());
+            };
+            assert!(batch.len() <= dest.len());
+            dest[..batch.len()].copy_from_slice(&batch);
+            Ok(batch.len())
+        }
+
+        fn resync(
+            &self,
+            _state: &mut DeviceState,
+            _queue: &mut VecDeque<InputEvent>,
+        ) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let mut imp = Impl::new(BitSet::new());
+    let mut intf = DropTestIntf {
+        batches: VecDeque::from([
+            vec![SynEvent::new(Syn::DROPPED).into()],
+            vec![
+                // The first report is discarded after `SYN_DROPPED`.
+                SynEvent::new(Syn::REPORT).into(),
+                // The second report was already read in the same batch and must be returned
+                // without trying to read more events.
+                RelEvent::new(Rel::DIAL, 7).into(),
+                SynEvent::new(Syn::REPORT).into(),
+            ],
+        ]),
+    };
+
+    let report = imp
+        .next_report(&mut intf)
+        .expect("the queued report should be returned without another read");
+    check_events(
+        report,
+        [RelEvent::new(Rel::DIAL, 7).into(), Syn::REPORT.into()],
+    );
+}
