@@ -133,7 +133,7 @@ impl<'a> FFTest<'a> {
 
     fn play_stop(&mut self, id: EffectId, play: bool) -> io::Result<()> {
         self.t.with_evdev_thread(move |evdev| {
-            evdev.control_ff(id, true)?;
+            evdev.control_ff(id, play)?;
             Ok(())
         });
 
@@ -201,6 +201,8 @@ fn upload_play_remove() -> io::Result<()> {
     assert_eq!(id, id2);
 
     t.play_stop(id, true)?;
+    t.play_stop(id, false)?;
+    t.play_stop(id, true)?; // erase while the effect is being played
     t.erase_effect(id)?;
     Ok(())
 }
